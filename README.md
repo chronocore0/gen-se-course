@@ -1,8 +1,11 @@
 # 生成式软件工程（2026 秋）精读电子书
 
+[![Online Reading](https://img.shields.io/badge/在线阅读-GitHub_Pages-4f5bd5?logo=githubpages&logoColor=white)](https://chronocore0.github.io/gen-se-course/)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?logo=python&logoColor=white)
 ![Zero Dependencies](https://img.shields.io/badge/dependencies-zero-2ea44f)
 [![License: CC BY-NC 4.0](https://img.shields.io/badge/course_content-CC_BY--NC_4.0-lightgrey)](https://creativecommons.org/licenses/by-nc/4.0/)
+
+> **在线阅读**：[https://chronocore0.github.io/gen-se-course/](https://chronocore0.github.io/gen-se-course/)
 
 南京大学蒋炎岩老师《[生成式软件工程（2026 秋季学期）](https://jyywiki.cn/GSE/2026/)》的结构化精读电子书（严格忠于课堂实录，附带零依赖静态阅读器）。
 
