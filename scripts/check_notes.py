@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Zero-dependency validator for notes/*.md and notes/assets/ against SKILL.md rules."""
+
+from __future__ import annotations
+
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+NOTES_DIR = ROOT / "notes"
+ASSETS_DIR = NOTES_DIR / "assets"
+
+FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("Windows local path", re.compile(r"(?<![A-Za-z])[A-Za-z]:[\\/]")),
+    ("Unix home path", re.compile(r"(?:/Users/|/home/)[A-Za-z0-9_.-]+")),
+    ("Private raw/ reference", re.compile(r"(?<![A-Za-z0-9_])raw/", re.IGNORECASE)),
+    (
+        "Private intermediate filename",
+        re.compile(
+            r"bili_subtitle_ai_zh|transcript_bili_raw|transcript_raw|ninzeige_|slides\d+_extracted|dashboard\.toml",
+            re.IGNORECASE,
+        ),
+    ),
+    ("<details> HTML tag", re.compile(r"</?details\b", re.IGNORECASE)),
+]
+
+IMG_RE = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
+MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
+TS_RE = re.compile(r"\b\d{2}:\d{2}:\d{2}\b")
+BILI_TS_URL_RE = re.compile(r"^https://www\.bilibili\.com/video/BV[0-9A-Za-z]+/\?t=\d+$")
+
+
+def strip_code_blocks(text: str) -> str:
+    """Remove fenced code blocks and inline code spans for prose-level checks."""
+    text = re.sub(r"```.*?```", "", text, flags=re.S)
+    text = re.sub(r"`[^`\n]+`", "", text)
+    return text
+
+
+def main() -> int:
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    if not NOTES_DIR.exists():
+        print(f"ERROR: notes directory not found: {NOTES_DIR}")
+        return 1
+
+    md_files = sorted(NOTES_DIR.glob("*.md"))
+    if not md_files:
+        print("ERROR: no markdown files found under notes/")
+        return 1
+
+    referenced_assets: set[pathlib.Path] = set()
+
+    for md_path in md_files:
+        rel_md = md_path.relative_to(ROOT).as_posix()
+        raw = md_path.read_text(encoding="utf-8")
+        lines = raw.splitlines()
+        is_glossary = md_path.stem == "glossary"
+
+        # 1. Forbidden patterns (line-by-line for accurate reporting)
+        for lineno, line in enumerate(lines, start=1):
+            for label, pat in FORBIDDEN_PATTERNS:
+                if pat.search(line):
+                    errors.append(f"{rel_md}:{lineno}: forbidden {label}: {line.strip()[:120]}")
+
+        # 2. Image references must exist and be non-empty
+        for lineno, line in enumerate(lines, start=1):
+            for match in IMG_RE.finditer(line):
+                src = match.group(1).strip()
+                if src.startswith(("http://", "https://")):
+                    continue
+                img_path = (NOTES_DIR / src).resolve()
+                if not img_path.exists():
+                    errors.append(f"{rel_md}:{lineno}: missing image: {src}")
+                elif img_path.stat().st_size == 0:
+                    errors.append(f"{rel_md}:{lineno}: empty image file: {src}")
+                else:
+                    referenced_assets.add(img_path)
+
+        # 3. Timestamp links check (skip glossary)
+        if not is_glossary:
+            prose = strip_code_blocks(raw)
+            for match in MD_LINK_RE.finditer(prose):
+                label, url = match.group(1), match.group(2).strip()
+                if TS_RE.search(label):
+                    # Skip the video duration line in 资料来源
+                    if "回放" in label:
+                        continue
+                    if not BILI_TS_URL_RE.match(url):
+                        errors.append(
+                            f"{rel_md}: timestamp link does not match Bilibili ?t=<sec> format: [{label}]({url})"
+                        )
+
+            # Check for unlinked bare timestamps outside markdown links & code
+            no_links = MD_LINK_RE.sub("", prose)
+            for match in TS_RE.finditer(no_links):
+                snippet = no_links[max(0, match.start() - 12) : match.end() + 12].replace("\n", " ")
+                warnings.append(f"{rel_md}: unlinked timestamp '{match.group(0)}' near '{snippet.strip()}'")
+
+        # 4. Asset folder naming check for lectures
+        lec_m = re.match(r"^(\d+)_(.+)$", md_path.stem)
+        if lec_m:
+            lec_num = int(lec_m.group(1))
+            expected_dir = ASSETS_DIR / md_path.stem
+            if not expected_dir.exists():
+                msg = f"{rel_md}: expected asset dir notes/assets/{md_path.stem}/ not found"
+                if lec_num >= 4:
+                    errors.append(msg)
+                else:
+                    warnings.append(f"{msg} (legacy naming allowed for lectures 01-03)")
+
+    # 5. Orphaned PNGs check under notes/assets/
+    if ASSETS_DIR.exists():
+        for img_file in sorted(ASSETS_DIR.rglob("*")):
+            if img_file.is_file() and img_file.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
+                if img_file.resolve() not in referenced_assets:
+                    rel_img = img_file.relative_to(ROOT).as_posix()
+                    errors.append(f"Orphaned asset (not referenced by any notes/*.md): {rel_img}")
+
+    # Report
+    print(f"Checked {len(md_files)} markdown file(s), {len(referenced_assets)} referenced image(s).")
+    if warnings:
+        print(f"\nWarnings ({len(warnings)}):")
+        for w in warnings:
+            print(f"  [WARN] {w}")
+    if errors:
+        print(f"\nErrors ({len(errors)}):")
+        for e in errors:
+            print(f"  [FAIL] {e}")
+        return 1
+
+    print("All required SKILL.md checks passed.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

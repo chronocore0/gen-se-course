@@ -1,0 +1,16 @@
+# 私有原始数据（字幕、下载的原课件、临时稿件，不公开）
+raw/
+
+# 本地构建产物（由 build_book.py 生成，部署时由 GitHub Actions 自动构建）
+notes/book/
+_site/
+
+# Python / 系统 / 编辑器个人文件
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vscode/
+.idea/

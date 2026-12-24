@@ -1,0 +1,72 @@
+# 生成式软件工程（2026 秋）精读电子书
+
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab?logo=python&logoColor=white)
+![Zero Dependencies](https://img.shields.io/badge/dependencies-zero-2ea44f)
+[![License: CC BY-NC 4.0](https://img.shields.io/badge/course_content-CC_BY--NC_4.0-lightgrey)](https://creativecommons.org/licenses/by-nc/4.0/)
+
+南京大学蒋炎岩老师《[生成式软件工程（2026 秋季学期）](https://jyywiki.cn/GSE/2026/)》的结构化精读电子书（严格忠于课堂实录，附带零依赖静态阅读器）。
+
+> **署名与合规说明**：课程官网 `jyywiki.cn` 页面（讲义与幻灯片）页脚声明采用 **[CC BY-NC 4.0（知识共享 署名—非商业性使用 4.0 国际许可协议）](https://creativecommons.org/licenses/by-nc/4.0/)**；B 站视频回放另遵循对应平台版权与使用条款。注：`CC BY-NC 4.0` 限制商业用途，属于内容许可协议而非严格意义上的开源协议。本仓库仅作非商业学习与结构化整理记录，不包含原始字幕或完整官方幻灯片文件；正文严格忠于课堂实录，课后修订讲义的增量内容与课堂未讲页均隔离在各讲**附录**中。
+
+## 预览
+
+| 电子书架首页 | 章节阅读页（常驻搜索 + 9 套主题 + 目录并排） |
+| :---: | :---: |
+| ![电子书架首页预览](docs/preview-home.jpg) | ![章节阅读页预览](docs/preview-reader.jpg) |
+
+## 项目定位与特点
+
+- **严格忠于课堂实录**：正文只记录课堂实际讲授内容，课后修订讲义增量与课堂未讲页统一隔离在每讲**附录**中，不混杂、不脑补。
+- **零依赖、开箱即用**：构建器、校验器与回归测试全部基于 Python 3.10+ 标准库，无需安装浏览器自动化、ASR 或复杂依赖即可复现构建。
+- **可追溯、重克制**：每讲仅保留约 10 张真正核心的 PPT 图页（非全量堆图），搭配 B 站可点击时间戳直链与跨讲术语表悬停解释。
+- **工程化规范闭环**：内置 [AGENTS.md](AGENTS.md) 边界约定、[SKILL.md](SKILL.md) 四步整理规范、`scripts/check_notes.py` 隐私/合规自动校验、`scripts/test_build.py` 回归测试与 GitHub Pages CI 自动发布。
+
+## 当前进度
+
+| 讲次 | 章节 | 核心图页 | 说明 |
+| :---: | :--- | :---: | :--- |
+| 01 | [欢迎来到未来](notes/01_欢迎来到未来.md) | 11 张 | 课程背景、LLM → Agent、实战演示、`Intent–Spec–Impl` |
+| 02 | [提示词与上下文工程](notes/02_提示词与上下文工程.md) | 12 张 | 上下文工程、解剖 Pi、可验证性、多约束测试、算力换智力 |
+| 03 | [软件仓库管理](notes/03_软件仓库管理.md) | 11 张 | Git 快照模型、Best Practices、`gitv`、原子变更、`n ≤ 3` 并发 |
+| 词表 | [课程术语表（Glossary）](notes/glossary.md) | — | 24 个高频术语速查（网页版支持正文悬停解释） |
+
+## 目录结构
+
+```text
+.
+├── notes/                  # 可公开的结构化精读章节
+│   ├── 01_欢迎来到未来.md
+│   ├── 02_提示词与上下文工程.md
+│   ├── 03_软件仓库管理.md
+│   ├── glossary.md         # 统一课程术语表
+│   └── assets/             # 仅保留正文与附录实际引用的核心 PPT 截图
+├── docs/                   # README 预览截图
+├── scripts/                # 零依赖构建、校验与回归测试脚本
+│   ├── build_book.py       # 静态电子书生成器
+│   ├── check_notes.py      # 章节质量与合规自动校验
+│   └── test_build.py       # 构建回归测试（标准库 unittest）
+├── AGENTS.md               # 仓库边界、常用命令与协作约定
+├── SKILL.md                # 精读电子书整理规范（可复用的 Agent Skill）
+├── .github/workflows/      # GitHub Actions 自动构建并发布到 GitHub Pages
+└── .gitignore              # 严格屏蔽私有 raw/ 与本地构建产物
+```
+
+## 本地构建与预览电子书
+
+零额外 Python 依赖（Python 3.10+ 即可）：
+
+```bash
+# 1. 校验章节规范、图片引用、隐私边界与时间戳格式
+python scripts/check_notes.py
+
+# 2. 运行构建回归测试
+python scripts/test_build.py -v
+
+# 3. 本地预览（输出至 notes/book/，直接双击 notes/book/index.html 打开）
+python scripts/build_book.py
+
+# 4. 生成可独立部署的站点目录（输出至 _site/，含 index.html 与 assets/）
+python scripts/build_book.py --site _site
+```
+
+网页版支持：**电子书架首页、全站常驻实时搜索（`Ctrl/⌘ + K` 或 `/`）、左侧可折叠且不遮挡正文的目录、9 套主题切换（5 套渐变 + 4 套纯色）、B 站时间戳直跳徽章、PPT 图片 Lightbox 全屏放大、术语悬停提示、Mermaid 流程图与 KaTeX 公式**。构建时会自动把相对 `.md` 链接转为 `.html`，确保本地 Markdown、GitHub 源码页、本地预览与 GitHub Pages 四处链接均有效。
