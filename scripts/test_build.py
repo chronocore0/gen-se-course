@@ -78,6 +78,10 @@ class BuildBookTests(unittest.TestCase):
             data = json.loads(payload)
             self.assertGreater(len(data), 10)
 
+            glossary_page = (out_dir / "glossary.html").read_text(encoding="utf-8")
+            glossary_ids = set(re.findall(r'id="(term-[^"]+)"', glossary_page))
+            self.assertGreater(len(glossary_ids), 10)
+
             for html_file in out_dir.glob("*.html"):
                 content = html_file.read_text(encoding="utf-8")
                 self.assertIn("CC BY-NC 4.0", content, f"Missing license footer in {html_file.name}")
@@ -86,6 +90,17 @@ class BuildBookTests(unittest.TestCase):
                     r'href="(?!https?://)[^"]*\.md',
                     f"Unrewritten relative .md link found in {html_file.name}",
                 )
+                self.assertNotRegex(
+                    content,
+                    r'data-tip="[^"]*<span',
+                    f"Nested HTML tag found inside data-tip in {html_file.name}",
+                )
+                for anchor in re.findall(r'data-href="glossary\.html#(term-[^"]+)"', content):
+                    self.assertIn(
+                        anchor,
+                        glossary_ids,
+                        f"Dead glossary anchor #{anchor} in {html_file.name}",
+                    )
 
 
 if __name__ == "__main__":
