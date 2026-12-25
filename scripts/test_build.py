@@ -47,6 +47,22 @@ class BuildBookTests(unittest.TestCase):
         self.assertGreaterEqual(len(entries), 2)
         self.assertTrue(any("快照" in e["text"] and e["anchor"] == "快照模型" for e in entries))
 
+    def test_glossary_tooltips_do_not_nest_inside_attributes(self) -> None:
+        glossary = [
+            ("Vibe Coding", "容易踩进焦油坑的开发方式。"),
+            ("焦油坑", "越挣扎陷得越深的比喻。"),
+        ]
+        body = "<p>用 Vibe Coding 做原型容易陷入焦油坑。</p>"
+        out = build_book.inject_glossary_tooltips(body, glossary)
+        self.assertEqual(out.count('class="glossary-term"'), 2, f"Expected 2 spans, got: {out}")
+        self.assertIn('data-term="焦油坑"', out)
+        self.assertIn('data-href="glossary.html#term-焦油坑"', out)
+        self.assertNotIn('data-tip="容易踩进<span', out)
+
+        glossary_html = "<ul><li><strong>焦油坑</strong>：越挣扎陷得越深。</li></ul>"
+        anchored = build_book.inject_glossary_anchors(glossary_html)
+        self.assertIn('<li id="term-焦油坑"><strong>焦油坑</strong>', anchored)
+
     def test_build_outputs_footer_search_and_themes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             out_dir = pathlib.Path(tmp) / "book"

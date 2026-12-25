@@ -596,10 +596,20 @@ figure.slide-card figcaption { margin-top: 8px; font-size: 12.5px; color: var(--
   background: var(--surface); color: var(--text);
   border: 1px solid var(--border); border-radius: 10px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
-  font-size: 13px; line-height: 1.55; pointer-events: none;
+  font-size: 13px; line-height: 1.55; pointer-events: auto;
   display: none;
 }
 #glossary-tip strong { color: var(--accent); display: block; margin-bottom: 3px; font-size: 13.5px; }
+#glossary-tip .tip-link {
+  display: inline-block; margin-top: 6px; font-size: 12px;
+  color: var(--accent); text-decoration: none; font-weight: 500;
+}
+#glossary-tip .tip-link:hover { text-decoration: underline; }
+article li[id] { scroll-margin-top: 84px; }
+article li:target {
+  background: var(--accent-soft); border-radius: 6px;
+  padding: 2px 6px; margin-left: -6px;
+}
 .lightbox {
   position: fixed; inset: 0; z-index: 100; display: none;
   align-items: center; justify-content: center; flex-direction: column;
@@ -676,8 +686,20 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') lb.classList
 
 // Glossary hover/focus/click tooltip
 const gTip = document.getElementById('glossary-tip');
+let tipHideTimer = null;
+function cancelHideTip() {
+  if (tipHideTimer) { clearTimeout(tipHideTimer); tipHideTimer = null; }
+}
+function scheduleHideTip() {
+  cancelHideTip();
+  tipHideTimer = setTimeout(() => { gTip.style.display = 'none'; }, 180);
+}
 function showTip(el) {
-  gTip.innerHTML = '<strong>' + el.dataset.term + '</strong>' + el.dataset.tip;
+  cancelHideTip();
+  const link = el.dataset.href
+    ? '<div><a class="tip-link" href="' + el.dataset.href + '">在术语表中查看 →</a></div>'
+    : '';
+  gTip.innerHTML = '<strong>' + el.dataset.term + '</strong>' + el.dataset.tip + link;
   gTip.style.display = 'block';
   const r = el.getBoundingClientRect();
   const tw = gTip.offsetWidth, th = gTip.offsetHeight;
@@ -687,12 +709,15 @@ function showTip(el) {
   gTip.style.left = left + 'px';
   gTip.style.top = top + 'px';
 }
-function hideTip() { gTip.style.display = 'none'; }
+function hideTip() { cancelHideTip(); gTip.style.display = 'none'; }
+gTip.addEventListener('mouseenter', cancelHideTip);
+gTip.addEventListener('mouseleave', scheduleHideTip);
+gTip.addEventListener('click', e => e.stopPropagation());
 document.querySelectorAll('.glossary-term').forEach(el => {
   el.addEventListener('mouseenter', () => showTip(el));
-  el.addEventListener('mouseleave', hideTip);
+  el.addEventListener('mouseleave', scheduleHideTip);
   el.addEventListener('focus', () => showTip(el));
-  el.addEventListener('blur', hideTip);
+  el.addEventListener('blur', scheduleHideTip);
   el.addEventListener('click', e => { e.stopPropagation(); showTip(el); });
 });
 document.addEventListener('click', hideTip);
@@ -981,6 +1006,16 @@ def load_glossary() -> list[tuple[str, str]]:
     return entries
 
 
+def inject_glossary_anchors(body_html: str) -> str:
+    """Add stable #term-<slug> anchor IDs to each list item in glossary.html."""
+    def repl(m: re.Match[str]) -> str:
+        term_text = html.unescape(m.group(1)).strip()
+        anchor = f"term-{slugify(term_text)}"
+        return f'<li id="{html.escape(anchor, quote=True)}"><strong>{m.group(1)}</strong>'
+
+    return re.sub(r"<li><strong>([^<]+)</strong>", repl, body_html)
+
+
 def inject_glossary_tooltips(body_html: str, glossary: list[tuple[str, str]]) -> str:
     if not glossary:
         return body_html
@@ -1001,6 +1036,7 @@ def inject_glossary_tooltips(body_html: str, glossary: list[tuple[str, str]]) ->
     for term, desc in glossary:
         esc_term = html.escape(term, quote=True)
         esc_desc = html.escape(desc, quote=True)
+        esc_href = html.escape(f"glossary.html#term-{slugify(term)}", quote=True)
         if re.match(r"^[A-Za-z0-9_. -]+$", term):
             pat = re.compile(rf"(?<![A-Za-z0-9_])({re.escape(html.escape(term))})(?![A-Za-z0-9_])")
         else:
@@ -1012,10 +1048,13 @@ def inject_glossary_tooltips(body_html: str, glossary: list[tuple[str, str]]) ->
             if replaced[0]:
                 return m.group(0)
             replaced[0] = True
-            return (
-                f'<span class="glossary-term" tabindex="0" data-term="{esc_term}" data-tip="{esc_desc}">'
+            span_html = (
+                f'<span class="glossary-term" tabindex="0" data-term="{esc_term}" '
+                f'data-tip="{esc_desc}" data-href="{esc_href}">'
                 f"{m.group(1)}</span>"
             )
+            protected.append(span_html)
+            return f"\x00G{len(protected)-1}\x00"
 
         work = pat.sub(repl, work, count=1)
 
@@ -1064,7 +1103,9 @@ def build(out_dir: pathlib.Path, site_mode: bool = False) -> None:
         num_m = re.match(r"^(\d+)_", md_path.stem)
         num = num_m.group(1) if num_m else "词"
         body_html, toc, title = md_to_html(raw, bv)
-        if not is_glossary:
+        if is_glossary:
+            body_html = inject_glossary_anchors(body_html)
+        else:
             body_html = inject_glossary_tooltips(body_html, glossary)
         display_title = title or md_path.stem
         short_doc_title = display_title.replace("（结构化精读）", "")
