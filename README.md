@@ -30,8 +30,9 @@
 | :---: | :--- | :---: | :--- |
 | 01 | [欢迎来到未来](notes/01_欢迎来到未来.md) | 11 张 | 课程背景、LLM → Agent、实战演示、`Intent–Spec–Impl` |
 | 02 | [提示词与上下文工程](notes/02_提示词与上下文工程.md) | 12 张 | 上下文工程、解剖 Pi、可验证性、多约束测试、算力换智力 |
-| 03 | [软件仓库管理](notes/03_软件仓库管理.md) | 11 张 | Git 快照模型、Best Practices、`gitv`、原子变更、`n ≤ 3` 并发 |
-| 词表 | [课程术语表（Glossary）](notes/glossary.md) | — | 24 个高频术语速查（网页版支持正文悬停解释） |
+| 03 | [版本管理 (1)](notes/03_版本管理1.md) | 11 张 | Git 快照模型、Best Practices、`gitv`、原子变更、`n ≤ 3` 并发 |
+| 04 | [版本管理 (2)](notes/04_版本管理2.md) | 11 张 | `traceability`、Jujutsu、`git worktree`、锁 vs MVCC、MVP |
+| 词表 | [课程术语表（Glossary）](notes/glossary.md) | — | 55 个核心术语速查（网页版支持正文悬停解释） |
 
 ## 目录结构
 
@@ -40,7 +41,8 @@
 ├── notes/                  # 可公开的结构化精读章节
 │   ├── 01_欢迎来到未来.md
 │   ├── 02_提示词与上下文工程.md
-│   ├── 03_软件仓库管理.md
+│   ├── 03_版本管理1.md
+│   ├── 04_版本管理2.md
 │   ├── glossary.md         # 统一课程术语表
 │   └── assets/             # 仅保留正文与附录实际引用的核心 PPT 截图
 ├── docs/                   # README 预览截图
