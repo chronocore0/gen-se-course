@@ -111,6 +111,15 @@ def main() -> int:
                 else:
                     warnings.append(f"{msg} (legacy naming allowed for lectures 01-03)")
 
+            # 4b. Header template consistency check across all lectures
+            norm = raw.replace("\r\n", "\n")
+            if not re.search(r"(?m)^> \*\*本讲概述\*\*\n> \S", norm):
+                errors.append(f"{rel_md}: header overview must use two-line '> **本讲概述**\\n> ...' format")
+            if not re.search(r"(?m)^- \*\*资料来源\*\*：\s*$", norm):
+                errors.append(f"{rel_md}: header must include '- **资料来源**：' (with Chinese colon)")
+            if not re.search(r"(?m)^---\n\n## 章节导航\s*$", norm):
+                errors.append(f"{rel_md}: header must include '---' separator before '## 章节导航'")
+
     # 5. Orphaned PNGs check under notes/assets/
     if ASSETS_DIR.exists():
         for img_file in sorted(ASSETS_DIR.rglob("*")):
