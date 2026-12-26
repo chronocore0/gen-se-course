@@ -13,28 +13,18 @@
 
 ## 预览
 
-| 电子书架首页 | 章节阅读页（常驻搜索 + 2 套主题 + 目录并排） |
-| :---: | :---: |
-| ![电子书架首页预览](docs/preview-home.jpg) | ![章节阅读页预览](docs/preview-reader.jpg) |
+| 电子书架首页（18 讲一屏全览） | 章节阅读页（悬浮释义 + 已读状态 + 上下讲翻页） | 课程术语表（分类速查） |
+| :---: | :---: | :---: |
+| ![电子书架首页预览](docs/preview-home.jpg) | ![章节阅读页预览](docs/preview-reader.jpg) | ![课程术语表预览](docs/preview-glossary.jpg) |
 
-*界面示例，随讲次更新。*
+*全 18 讲完结版界面截图。*
 
 ## 项目定位与特点
 
 - **严格忠于课堂实录**：正文只记录课堂实际讲授内容，课后修订讲义增量与课堂未讲页统一隔离在每讲**附录**中，不混杂、不脑补。
 - **零依赖、开箱即用**：构建器、校验器与回归测试全部基于 Python 3.10+ 标准库，无需安装浏览器自动化、ASR 或复杂依赖即可复现构建。
-- **可追溯、重克制**：每讲仅保留约 10 张真正核心的 PPT 图页（非全量堆图），搭配 B 站可点击时间戳直链与跨讲术语表悬停解释。
+- **可追溯、重克制**：每讲仅精选核心 PPT 图页（非全量堆图），搭配 B 站可点击时间戳直链与跨讲术语表悬停解释。
 - **工程化规范闭环**：内置 [AGENTS.md](AGENTS.md) 边界约定、[SKILL.md](SKILL.md) 四步整理规范、`scripts/check_notes.py` 隐私/合规自动校验、`scripts/test_build.py` 回归测试与 GitHub Pages CI 自动发布。
-
-## 当前进度
-
-| 讲次 | 章节 | 核心图页 | 说明 |
-| :---: | :--- | :---: | :--- |
-| 01 | [欢迎来到未来](notes/01_欢迎来到未来.md) | 11 张 | 课程背景、LLM → Agent、实战演示、`Intent–Spec–Impl` |
-| 02 | [提示词与上下文工程](notes/02_提示词与上下文工程.md) | 12 张 | 上下文工程、解剖 Pi、可验证性、多约束测试、算力换智力 |
-| 03 | [版本管理 (1)](notes/03_版本管理1.md) | 11 张 | Git 快照模型、Best Practices、`gitv`、原子变更、`n ≤ 3` 并发 |
-| 04 | [版本管理 (2)](notes/04_版本管理2.md) | 11 张 | `traceability`、Jujutsu、`git worktree`、锁 vs MVCC、MVP |
-| 词表 | [课程术语表（Glossary）](notes/glossary.md) | — | 55 个核心术语速查（网页版支持正文悬停解释） |
 
 ## 目录结构
 
@@ -45,13 +35,27 @@
 │   ├── 02_提示词与上下文工程.md
 │   ├── 03_版本管理1.md
 │   ├── 04_版本管理2.md
+│   ├── 05_软件工程的来龙去脉.md
+│   ├── 06_需求和架构1.md
+│   ├── 07_需求和架构2.md
+│   ├── 08_Agent Native 开发.md
+│   ├── 09_DeepSeek Harness.md
+│   ├── 10_软件的演化.md
+│   ├── 11_软件质量保障1.md
+│   ├── 12_软件质量保障2.md
+│   ├── 13_软件分析工具.md
+│   ├── 14_软件发布与运维.md
+│   ├── 15_开源软件与生态.md
+│   ├── 16_软件工程的未来.md
+│   ├── 17_人因软件工程.md
+│   ├── 18_课程总结.md
 │   ├── glossary.md         # 统一课程术语表
 │   └── assets/             # 仅保留正文与附录实际引用的核心 PPT 截图
 ├── docs/                   # README 预览截图
 ├── scripts/                # 零依赖构建、校验与回归测试脚本
 │   ├── build_book.py       # 静态电子书生成器
 │   ├── reader.css          # 主题与页面样式
-│   ├── reader.js           # 主题、搜索与术语弹窗交互
+│   ├── reader.js           # 主题、阅读进度、专题高亮、搜索与术语弹窗交互
 │   ├── check_notes.py      # 章节质量与合规自动校验
 │   └── test_build.py       # 构建回归测试（标准库 unittest）
 ├── AGENTS.md               # 仓库边界、常用命令与协作约定
@@ -71,11 +75,14 @@ python scripts/check_notes.py
 # 2. 运行构建回归测试
 python scripts/test_build.py -v
 
-# 3. 本地预览（输出至 notes/book/，直接双击 notes/book/index.html 打开）
+# 3. 本地构建（输出至 notes/book/，直接双击 notes/book/index.html 即可打开）
 python scripts/build_book.py
+# 如需跨页同步阅读进度，建议以 notes/ 为根目录启动本地服务并访问 http://localhost:8000/book/
+# （也可先执行下方 --site _site 再运行 python -m http.server -d _site 8000）
+python -m http.server -d notes 8000
 
 # 4. 生成可独立部署的站点目录（输出至 _site/，含 index.html 与 assets/）
 python scripts/build_book.py --site _site
 ```
 
-网页版支持：**电子书架首页、全站常驻实时搜索（`Ctrl/⌘ + K` 或 `/`）、左侧可折叠且不遮挡正文的目录、9 套主题切换（5 套渐变 + 4 套纯色）、B 站时间戳直跳徽章、PPT 图片 Lightbox 全屏放大、术语悬停提示、Mermaid 流程图与 KaTeX 公式**。构建时会自动把相对 `.md` 链接转为 `.html`，确保本地 Markdown、GitHub 源码页、本地预览与 GitHub Pages 四处链接均有效。
+网页版支持：**上下篇 9+9 满格书架与专题高亮、全站常驻实时搜索（`Ctrl/⌘ + K` 或 `/`）、本地阅读进度（`localStorage` 续读、滚动自动已读、单讲取消与重置）、左侧可折叠目录、左下/右下悬浮上下讲翻页、浅色蓝靛雾紫 / 深色护眼双模式切换、GitHub 角标、B 站时间戳直跳徽章、PPT 图片 Lightbox 全屏放大、术语悬停提示、Mermaid 流程图与 KaTeX 公式**。构建时会自动把相对 `.md` 链接转为 `.html`，确保本地 Markdown、GitHub 源码页、本地预览与 GitHub Pages 四处链接均有效。
