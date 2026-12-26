@@ -35,11 +35,30 @@ class BuildBookTests(unittest.TestCase):
             'href="01_欢迎来到未来.html#附录"',
             build_book.inline_md("[附录](01_欢迎来到未来.md#附录)"),
         )
+        # Encoded spaces in relative .md links must also rewrite cleanly
+        self.assertIn(
+            'href="08_Agent%20Native%20开发.html"',
+            build_book.inline_md("[第 8 讲](08_Agent%20Native%20开发.md)"),
+        )
         # External links must stay untouched
         self.assertIn(
             'href="https://jyywiki.cn/GSE/2026/lect1.md"',
             build_book.inline_md("[讲义](https://jyywiki.cn/GSE/2026/lect1.md)"),
         )
+
+    def test_heading_slug_strips_trailing_timestamp_and_price_not_math(self) -> None:
+        md = (
+            "## 四、基础软件验证：CompCert 与 seL4 [00:48:40–00:51:15](https://www.bilibili.com/video/BV1LaW36WErp/?t=2920)\n\n"
+            "铝锭价格从 **$4.86 跌到 $0.78**，公式 $a + b = c$ 仍保留。\n"
+        )
+        html_out, toc, _ = build_book.md_to_html(md)
+        self.assertIn('id="四基础软件验证compcert-与-sel4"', html_out)
+        self.assertEqual(toc[0][1], "四基础软件验证compcert-与-sel4")
+        self.assertNotIn("math-inline\">$4.86", html_out)
+        self.assertIn('<span class="math-inline">$a + b = c$</span>', html_out)
+
+        entries = build_book.extract_search_entries(md, "12.html", "质量保障", "12")
+        self.assertTrue(any(e["anchor"] == "四基础软件验证compcert-与-sel4" for e in entries))
 
     def test_search_index_extracts_sections(self) -> None:
         md = "# 第一讲\n引言。\n\n## 快照模型\nGit 使用快照而不是 diff。\n"
@@ -59,9 +78,49 @@ class BuildBookTests(unittest.TestCase):
         self.assertIn('data-href="glossary.html#term-焦油坑"', out)
         self.assertNotIn('data-tip="容易踩进<span', out)
 
-        glossary_html = "<ul><li><strong>焦油坑</strong>：越挣扎陷得越深。</li></ul>"
+        glossary_html = (
+            "<ul>"
+            "<li><strong>焦油坑</strong>：越挣扎陷得越深。</li>"
+            "<li><strong><code>.i18n.yaml</code></strong>：双语文档配对契约。</li>"
+            "</ul>"
+        )
         anchored = build_book.inject_glossary_anchors(glossary_html)
         self.assertIn('<li id="term-焦油坑"><strong>焦油坑</strong>', anchored)
+        self.assertIn('<li id="term-i18nyaml"><strong><code>.i18n.yaml</code></strong>', anchored)
+
+    def test_glossary_tooltips_case_and_acronym_rules(self) -> None:
+        glossary = [
+            ("Pure Function", "纯函数。"),
+            ("IR", "中间表示。"),
+        ]
+        body = "<p>这是 pure function 与 IR，但 ir 不应匹配。</p>"
+        out = build_book.inject_glossary_tooltips(body, glossary)
+        self.assertEqual(out.count('data-term="Pure Function"'), 1)
+        self.assertEqual(out.count('data-term="IR"'), 1)
+        self.assertIn("但 ir 不应匹配", out)
+
+    def test_glossary_tooltips_mark_every_occurrence(self) -> None:
+        glossary = [
+            ("焦油坑", "越挣扎陷得越深的比喻。"),
+            ("Intent", "意图。"),
+            ("Spec", "规格。"),
+            ("Impl", "实现。"),
+        ]
+        body = (
+            "<p>导语里的焦油坑。</p>"
+            "<h2>一、第一节</h2><p>焦油坑出现两次，第二次是焦油坑。</p>"
+            "<h2>二、第二节</h2><p>新大节里的焦油坑，精确代码<code>焦油坑</code>也标，"
+            "复合标签<code>Intent-Spec-Impl</code>与<code>Intent → Spec → Implementation</code>拆开各标，"
+            "大小写不同<code>intent</code>也标，"
+            "但长命令<code>git 焦油坑 --flag</code>与代码块<pre><code>焦油坑</code></pre>不标。</p>"
+        )
+        out = build_book.inject_glossary_tooltips(body, glossary)
+        self.assertEqual(out.count('data-term="焦油坑"'), 5, f"Expected 5 spans (4 text + 1 exact code), got: {out}")
+        self.assertEqual(out.count('data-term="Intent"'), 3, f"Expected 3 Intent spans, got: {out}")
+        self.assertEqual(out.count('data-term="Spec"'), 2, f"Expected 2 Spec spans, got: {out}")
+        self.assertEqual(out.count('data-term="Impl"'), 2, f"Expected 2 Impl spans, got: {out}")
+        self.assertIn("<code>git 焦油坑 --flag</code>", out)
+        self.assertIn("<pre><code>焦油坑</code></pre>", out)
 
     def test_build_outputs_footer_search_and_themes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -70,8 +129,21 @@ class BuildBookTests(unittest.TestCase):
 
             index_html = (out_dir / "index.html").read_text(encoding="utf-8")
             self.assertIn('id="search-input"', index_html)
-            self.assertIn('id="theme-select"', index_html)
+            self.assertIn('id="theme-toggle"', index_html)
+            self.assertIn('class="glossary-bar"', index_html)
+            self.assertIn('id="resume-card"', index_html)
+            self.assertIn("上篇", index_html)
+            self.assertIn("下篇", index_html)
+            self.assertIn('class="topic-pill"', index_html)
+            self.assertIn('class="github-corner"', index_html)
+            self.assertIn("约 ", index_html)
             self.assertIn("creativecommons.org/licenses/by-nc/4.0/", index_html)
+
+            first_lecture = next(out_dir.glob("01_*.html")).read_text(encoding="utf-8")
+            self.assertIn('id="read-toggle-btn"', first_lecture)
+            self.assertIn('data-lecture-num="01"', first_lecture)
+            self.assertIn('class="chapter-fab chapter-fab-next"', first_lecture)
+            self.assertIn('aria-label="下一讲：02 ', first_lecture)
 
             search_js = (out_dir / "search-index.js").read_text(encoding="utf-8")
             payload = search_js.split(" = ", 1)[1].rstrip(";\n")

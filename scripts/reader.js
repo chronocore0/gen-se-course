@@ -1,19 +1,204 @@
 /* @@THEME@@ */
 (() => {
   const htmlEl = document.documentElement;
-  const sel = document.getElementById('theme-select');
-  const valid = new Set(['ai', 'dusk']);
-  const saved = localStorage.getItem('gse-theme');
-  const initial = (saved && valid.has(saved)) ? saved : 'ai';
-  htmlEl.setAttribute('data-theme', initial);
-  if (sel) {
-    sel.value = initial;
-    sel.addEventListener('change', () => {
-      const next = valid.has(sel.value) ? sel.value : 'ai';
-      htmlEl.setAttribute('data-theme', next);
-      localStorage.setItem('gse-theme', next);
+  const btn = document.getElementById('theme-toggle');
+  const KEY = 'gse-theme';
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch (_) {}
+  const initial = saved === 'dark' ? 'dark' : 'light';
+
+  function applyTheme(next) {
+    htmlEl.setAttribute('data-theme', next);
+    if (btn) {
+      btn.setAttribute('aria-pressed', next === 'dark' ? 'true' : 'false');
+      btn.setAttribute('title', next === 'dark' ? '切换为浅色模式' : '切换为深色护眼模式');
+    }
+    try { localStorage.setItem(KEY, next); } catch (_) {}
+  }
+
+  applyTheme(initial);
+  if (btn) {
+    btn.addEventListener('click', () => {
+      const cur = htmlEl.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+      applyTheme(cur === 'dark' ? 'light' : 'dark');
     });
   }
+})();
+
+/* @@PROGRESS@@ */
+window.GSE_PROGRESS = (() => {
+  const KEY = 'gse-progress-v1';
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (!raw) return { last: null, read: [] };
+      const parsed = JSON.parse(raw);
+      return {
+        last: parsed && parsed.last && parsed.last.num ? parsed.last : null,
+        read: Array.isArray(parsed && parsed.read) ? Array.from(new Set(parsed.read.map(String))) : []
+      };
+    } catch (_) {
+      return { last: null, read: [] };
+    }
+  }
+  function save(state) {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (_) {}
+  }
+  function setLast(num, file, title) {
+    const s = load();
+    s.last = { num: String(num), file: String(file), title: String(title) };
+    save(s);
+    return s;
+  }
+  function markRead(num) {
+    const s = load();
+    const id = String(num);
+    if (!s.read.includes(id)) {
+      s.read.push(id);
+      save(s);
+    }
+    return s;
+  }
+  function unmarkRead(num) {
+    const s = load();
+    const id = String(num);
+    s.read = s.read.filter(x => x !== id);
+    save(s);
+    return s;
+  }
+  function clear() {
+    try { localStorage.removeItem(KEY); } catch (_) {}
+    return { last: null, read: [] };
+  }
+  return { load, setLast, markRead, unmarkRead, clear };
+})();
+
+/* @@INDEX@@ */
+(() => {
+  const progressApi = window.GSE_PROGRESS;
+  const cards = Array.from(document.querySelectorAll('.card[data-num]'));
+  const cardByNum = new Map(cards.map(c => [c.dataset.num, c]));
+  const totalCount = cards.length || 18;
+  const firstCard = cards[0];
+  const defaultHref = firstCard ? firstCard.dataset.file : '01_欢迎来到未来.html';
+  const defaultTitle = firstCard ? firstCard.dataset.title : '欢迎来到未来';
+  const defaultNum = firstCard ? firstCard.dataset.num : '01';
+
+  const resumeCard = document.getElementById('resume-card');
+  const resumeLink = document.getElementById('resume-link');
+  const resumeLabel = document.getElementById('resume-label');
+  const resumeProgress = document.getElementById('resume-progress');
+  const progressFill = document.getElementById('progress-fill');
+  const resumeCta = document.getElementById('resume-cta');
+  const resumeReset = document.getElementById('resume-reset');
+
+  function renderProgress() {
+    if (!progressApi) return;
+    const state = progressApi.load();
+    const readSet = new Set(state.read);
+    const last = state.last;
+    const hasProgress = Boolean(last || readSet.size > 0);
+
+    if (resumeCard && resumeLink && resumeLabel && resumeProgress && resumeCta) {
+      resumeCard.classList.toggle('has-progress', hasProgress);
+      if (hasProgress) {
+        const matchedCard = last && cardByNum.get(last.num);
+        const target = matchedCard
+          ? { num: matchedCard.dataset.num, file: matchedCard.dataset.file, title: matchedCard.dataset.title }
+          : (last || { num: defaultNum, file: defaultHref, title: defaultTitle });
+        resumeLink.setAttribute('href', target.file);
+        resumeLabel.textContent = `上次读到：${target.num} ${target.title}`;
+        resumeProgress.textContent = `已读 ${readSet.size} / ${totalCount} 讲`;
+        if (progressFill) {
+          progressFill.style.width = `${Math.round((readSet.size / totalCount) * 100)}%`;
+        }
+        resumeCta.textContent = '继续阅读 →';
+      } else {
+        resumeLink.setAttribute('href', defaultHref);
+        resumeLabel.textContent = `从头开始：${defaultNum} ${defaultTitle}`;
+        resumeProgress.textContent = '';
+        if (progressFill) progressFill.style.width = '0%';
+        resumeCta.textContent = '开始阅读 →';
+      }
+    }
+
+    cards.forEach(card => {
+      const num = card.dataset.num;
+      card.classList.toggle('is-read', readSet.has(num));
+      card.classList.toggle('is-current', Boolean(last && last.num === num));
+    });
+  }
+
+  cards.forEach(card => {
+    const doneBtn = card.querySelector('.card-done-btn');
+    if (doneBtn && progressApi) {
+      doneBtn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        progressApi.unmarkRead(card.dataset.num);
+        renderProgress();
+      });
+    }
+  });
+
+  if (resumeReset && progressApi) {
+    resumeReset.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (window.confirm('确定清空本地阅读进度吗？')) {
+        progressApi.clear();
+        renderProgress();
+      }
+    });
+  }
+
+  window.addEventListener('pageshow', renderProgress);
+  renderProgress();
+
+  // Inline topic hover highlight & click lock
+  const pills = Array.from(document.querySelectorAll('.topic-pill[data-mod]'));
+  let lockedMod = null;
+  let hoverMod = null;
+
+  function applyHighlight() {
+    const activeMod = hoverMod || lockedMod;
+    cards.forEach(card => {
+      card.classList.remove('is-dimmed', 'is-highlighted');
+      if (activeMod) {
+        if (card.dataset.mod === activeMod) card.classList.add('is-highlighted');
+        else card.classList.add('is-dimmed');
+      }
+    });
+    pills.forEach(pill => {
+      const isLocked = lockedMod === pill.dataset.mod;
+      pill.classList.toggle('is-active', isLocked);
+      pill.setAttribute('aria-pressed', isLocked ? 'true' : 'false');
+    });
+  }
+
+  pills.forEach(pill => {
+    pill.addEventListener('mouseenter', () => {
+      hoverMod = pill.dataset.mod;
+      applyHighlight();
+    });
+    pill.addEventListener('mouseleave', () => {
+      hoverMod = null;
+      applyHighlight();
+    });
+    pill.addEventListener('click', () => {
+      const mod = pill.dataset.mod;
+      lockedMod = lockedMod === mod ? null : mod;
+      applyHighlight();
+    });
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && lockedMod) {
+      lockedMod = null;
+      hoverMod = null;
+      applyHighlight();
+    }
+  });
 })();
 
 /* @@READER@@ */
@@ -46,10 +231,20 @@ function scheduleHideTip() {
 }
 function showTip(el) {
   cancelHideTip();
-  const link = el.dataset.href
-    ? '<div><a class="tip-link" href="' + el.dataset.href + '">在术语表中查看 →</a></div>'
-    : '';
-  gTip.innerHTML = '<strong>' + el.dataset.term + '</strong>' + el.dataset.tip + link;
+  gTip.textContent = '';
+  const strong = document.createElement('strong');
+  strong.textContent = el.dataset.term || '';
+  gTip.appendChild(strong);
+  gTip.appendChild(document.createTextNode(el.dataset.tip || ''));
+  if (el.dataset.href) {
+    const linkWrap = document.createElement('div');
+    const a = document.createElement('a');
+    a.className = 'tip-link';
+    a.setAttribute('href', el.dataset.href);
+    a.textContent = '在术语表中查看 →';
+    linkWrap.appendChild(a);
+    gTip.appendChild(linkWrap);
+  }
   gTip.style.display = 'block';
   const r = el.getBoundingClientRect();
   const tw = gTip.offsetWidth, th = gTip.offsetHeight;
@@ -72,6 +267,65 @@ document.querySelectorAll('.glossary-term').forEach(el => {
 });
 document.addEventListener('click', hideTip);
 
+// Reading progress tracking on lecture pages
+(() => {
+  const api = window.GSE_PROGRESS;
+  const num = document.body.dataset.lectureNum;
+  const file = document.body.dataset.lectureFile;
+  const title = document.body.dataset.lectureTitle;
+  const toggleBtn = document.getElementById('read-toggle-btn');
+  if (!api || !num || !file) return;
+
+  api.setLast(num, file, title || file);
+  let manualUnmarked = false;
+
+  function syncBtn() {
+    if (!toggleBtn) return;
+    const isRead = api.load().read.includes(num);
+    toggleBtn.classList.toggle('is-read', isRead);
+    toggleBtn.setAttribute('aria-pressed', isRead ? 'true' : 'false');
+    toggleBtn.setAttribute('title', isRead ? '点击取消本讲已读标记' : '手动将本讲标为已读');
+    toggleBtn.innerHTML = isRead
+      ? '<span class="read-icon" aria-hidden="true">✓</span><span class="read-label-long">已读</span>'
+      : '<span class="read-icon" aria-hidden="true">○</span><span class="read-label-long">标为已读</span>';
+  }
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      const isRead = api.load().read.includes(num);
+      if (isRead) {
+        api.unmarkRead(num);
+        manualUnmarked = true;
+      } else {
+        api.markRead(num);
+        manualUnmarked = false;
+      }
+      syncBtn();
+    });
+  }
+
+  let scrollTimer = null;
+  function checkAutoRead() {
+    if (manualUnmarked) return;
+    const docH = document.documentElement.scrollHeight;
+    if (docH <= 0) return;
+    const ratio = (window.scrollY + window.innerHeight) / docH;
+    if (ratio >= 0.85 && !api.load().read.includes(num)) {
+      api.markRead(num);
+      syncBtn();
+    }
+  }
+  window.addEventListener('scroll', () => {
+    if (scrollTimer) return;
+    scrollTimer = setTimeout(() => {
+      scrollTimer = null;
+      checkAutoRead();
+    }, 250);
+  }, { passive: true });
+
+  syncBtn();
+})();
+
 /* @@SEARCH@@ */
 (() => {
   const box = document.getElementById('search-box');
@@ -88,7 +342,7 @@ document.addEventListener('click', hideTip);
     return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   }
   function escRe(s) {
-    return s.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');
+    return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
   function highlight(text, terms) {
     let out = escHtml(text);
@@ -128,7 +382,7 @@ document.addEventListener('click', hideTip);
       return;
     }
     openPanel();
-    const terms = q.toLowerCase().split(/\\s+/).filter(Boolean);
+    const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
     const hits = [];
     for (const item of indexData) {
       const hLower = (item.heading || '').toLowerCase();
