@@ -6,6 +6,10 @@ from __future__ import annotations
 import pathlib
 import re
 import sys
+import urllib.parse
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import build_book
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NOTES_DIR = ROOT / "notes"
@@ -28,7 +32,34 @@ FORBIDDEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 IMG_RE = re.compile(r"!\[[^\]]*\]\(([^)]+)\)")
 MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)]+)\)")
 TS_RE = re.compile(r"\b\d{2}:\d{2}:\d{2}\b")
-BILI_TS_URL_RE = re.compile(r"^https://www\.bilibili\.com/video/BV[0-9A-Za-z]+/\?t=\d+$")
+TS_START_RE = re.compile(r"\b(\d{2}):(\d{2}):(\d{2})\b")
+BILI_TS_URL_RE = re.compile(r"^https://www\.bilibili\.com/video/BV[0-9A-Za-z]+/\?t=(\d+)$")
+
+
+def extract_heading_ids(raw: str) -> set[str]:
+    """Compute heading IDs matching build_book.md_to_html()."""
+    ids: set[str] = set()
+    in_code = False
+    for line in raw.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            in_code = not in_code
+            continue
+        if in_code:
+            continue
+        hm = re.match(r"^(#{1,4})\s+(.*)$", stripped)
+        if not hm:
+            continue
+        raw_h = hm.group(2).strip()
+        plain_h = re.sub(r"\[((?:[^\[\]]|\[[^\[\]]*\])+)\]\([^)]+\)", r"\1", raw_h)
+        plain_h = re.sub(r"[`*_]", "", plain_h).strip()
+        toc_h = re.sub(
+            r"(?:[\s、，,]+\d{2}:\d{2}:\d{2}(?:[–-]\d{2}:\d{2}:\d{2})?)+\s*$",
+            "",
+            plain_h,
+        ).strip()
+        ids.add(build_book.slugify(toc_h or plain_h))
+    return ids
 
 
 def strip_code_blocks(text: str) -> str:
@@ -65,13 +96,15 @@ def main() -> int:
                 if pat.search(line):
                     errors.append(f"{rel_md}:{lineno}: forbidden {label}: {line.strip()[:120]}")
 
-        # 2. Image references must exist and be non-empty
+        # 2. Image references must exist, be non-empty, and encode spaces
         for lineno, line in enumerate(lines, start=1):
             for match in IMG_RE.finditer(line):
                 src = match.group(1).strip()
+                if " " in src and not (src.startswith("<") and src.endswith(">")):
+                    errors.append(f"{rel_md}:{lineno}: unencoded space in image URL: {src}")
                 if src.startswith(("http://", "https://")):
                     continue
-                img_path = (NOTES_DIR / src).resolve()
+                img_path = (NOTES_DIR / urllib.parse.unquote(src)).resolve()
                 if not img_path.exists():
                     errors.append(f"{rel_md}:{lineno}: missing image: {src}")
                 elif img_path.stat().st_size == 0:
@@ -79,19 +112,40 @@ def main() -> int:
                 else:
                     referenced_assets.add(img_path)
 
+        # 2b. Check markdown links for unencoded spaces & dead self-anchors
+        prose = strip_code_blocks(raw)
+        heading_ids = extract_heading_ids(raw)
+        for match in MD_LINK_RE.finditer(prose):
+            label, url = match.group(1), match.group(2).strip()
+            if " " in url and not (url.startswith("<") and url.endswith(">")):
+                errors.append(f"{rel_md}: unencoded space in link URL: [{label}]({url})")
+            if url.startswith("#"):
+                target_id = build_book.slugify(urllib.parse.unquote(url[1:]))
+                if target_id not in heading_ids:
+                    errors.append(f"{rel_md}: dead internal anchor '{url}' (resolved id '{target_id}')")
+
         # 3. Timestamp links check (skip glossary)
         if not is_glossary:
-            prose = strip_code_blocks(raw)
             for match in MD_LINK_RE.finditer(prose):
                 label, url = match.group(1), match.group(2).strip()
                 if TS_RE.search(label):
                     # Skip the video duration line in 资料来源
                     if "回放" in label:
                         continue
-                    if not BILI_TS_URL_RE.match(url):
+                    bili_m = BILI_TS_URL_RE.match(url)
+                    if not bili_m:
                         errors.append(
                             f"{rel_md}: timestamp link does not match Bilibili ?t=<sec> format: [{label}]({url})"
                         )
+                    else:
+                        ts_m = TS_START_RE.search(label)
+                        if ts_m:
+                            expected_t = int(ts_m.group(1)) * 3600 + int(ts_m.group(2)) * 60 + int(ts_m.group(3))
+                            actual_t = int(bili_m.group(1))
+                            if abs(expected_t - actual_t) > 2:
+                                errors.append(
+                                    f"{rel_md}: timestamp ?t={actual_t} mismatches '{ts_m.group(0)}' (expected {expected_t})"
+                                )
 
             # Check for unlinked bare timestamps outside markdown links & code
             no_links = MD_LINK_RE.sub("", prose)

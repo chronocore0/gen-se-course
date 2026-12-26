@@ -26,6 +26,8 @@ jobs:
           python-version: "3.12"
       - name: Validate notes
         run: python scripts/check_notes.py
+      - name: Run build tests
+        run: python scripts/test_build.py -v
       - name: Build static site
         run: python scripts/build_book.py --site _site
       - name: Upload artifact
