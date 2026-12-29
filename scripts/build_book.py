@@ -13,7 +13,6 @@ import shutil
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NOTES_DIR = ROOT / "notes"
 BOOK_DIR = NOTES_DIR / "book"
-IMG_PREFIX = "../"
 
 
 def slugify(text: str) -> str:
@@ -24,7 +23,7 @@ def slugify(text: str) -> str:
     return plain or "section"
 
 
-def inline_md(text: str, bv: str | None = None) -> str:
+def inline_md(text: str, bv: str | None = None, img_prefix: str = "../") -> str:
     """Convert inline markdown safely while preserving math and code spans."""
     placeholders: list[str] = []
 
@@ -50,7 +49,7 @@ def inline_md(text: str, bv: str | None = None) -> str:
     # Images ![alt](src)
     text = re.sub(
         r"!\[([^\]]*)\]\(([^)]+)\)",
-        lambda m: stash(render_img(m.group(1), m.group(2))),
+        lambda m: stash(render_img(m.group(1), m.group(2), img_prefix)),
         text,
     )
     # Links [label](url) — style Bilibili timestamp links as pills
@@ -89,10 +88,10 @@ def inline_md(text: str, bv: str | None = None) -> str:
     return text
 
 
-def render_img(alt: str, src: str) -> str:
+def render_img(alt: str, src: str, img_prefix: str = "../") -> str:
     adj_src = src
     if not src.startswith(("http://", "https://", "/", "../")):
-        adj_src = IMG_PREFIX + src
+        adj_src = img_prefix + src
     esc_src = html.escape(adj_src, quote=True)
     esc_alt = html.escape(alt)
     return (
@@ -103,7 +102,7 @@ def render_img(alt: str, src: str) -> str:
     )
 
 
-def md_to_html(md: str, bv: str | None = None) -> tuple[str, list[tuple[int, str, str]], str]:
+def md_to_html(md: str, bv: str | None = None, img_prefix: str = "../") -> tuple[str, list[tuple[int, str, str]], str]:
     lines = md.splitlines()
     out: list[str] = []
     toc: list[tuple[int, str, str]] = []
@@ -160,13 +159,13 @@ def md_to_html(md: str, bv: str | None = None) -> tuple[str, list[tuple[int, str
                 title = plain_h
             if lvl in (2, 3):
                 toc.append((lvl, hid, toc_h or plain_h))
-            out.append(f'<h{lvl} id="{html.escape(hid, quote=True)}">{inline_md(raw_h, bv)}</h{lvl}>')
+            out.append(f'<h{lvl} id="{html.escape(hid, quote=True)}">{inline_md(raw_h, bv, img_prefix)}</h{lvl}>')
             i += 1
             continue
 
         # Standalone image line
         if re.match(r"^!\[[^\]]*\]\([^)]+\)$", stripped):
-            out.append(inline_md(stripped, bv))
+            out.append(inline_md(stripped, bv, img_prefix))
             i += 1
             continue
 
@@ -179,7 +178,7 @@ def md_to_html(md: str, bv: str | None = None) -> tuple[str, list[tuple[int, str
             inner_html = []
             for ql in q_lines:
                 if ql.strip():
-                    inner_html.append(f"<p>{inline_md(ql.strip(), bv)}</p>")
+                    inner_html.append(f"<p>{inline_md(ql.strip(), bv, img_prefix)}</p>")
             is_overview = any(k in "".join(q_lines) for k in ("本讲概述", "5 行速览"))
             cls = "callout overview" if is_overview else "callout"
             out.append(f'<blockquote class="{cls}">{"".join(inner_html)}</blockquote>')
@@ -202,10 +201,10 @@ def md_to_html(md: str, bv: str | None = None) -> tuple[str, list[tuple[int, str
             while i < n and "|" in lines[i].strip() and lines[i].strip():
                 rows.append(split_row(lines[i]))
                 i += 1
-            thead = "".join(f"<th>{inline_md(h, bv)}</th>" for h in headers)
+            thead = "".join(f"<th>{inline_md(h, bv, img_prefix)}</th>" for h in headers)
             tbody = ""
             for r in rows:
-                cells = "".join(f"<td>{inline_md(c, bv)}</td>" for c in r)
+                cells = "".join(f"<td>{inline_md(c, bv, img_prefix)}</td>" for c in r)
                 tbody += f"<tr>{cells}</tr>"
             out.append(f'<div class="table-wrap"><table><thead><tr>{thead}</tr></thead><tbody>{tbody}</tbody></table></div>')
             continue
@@ -235,7 +234,7 @@ def md_to_html(md: str, bv: str | None = None) -> tuple[str, list[tuple[int, str
                         else:
                             items.append(f"<li>{sub_html}</li>")
                         continue
-                    items.append(f"<li>{inline_md(m.group(3).strip(), bv)}</li>")
+                    items.append(f"<li>{inline_md(m.group(3).strip(), bv, img_prefix)}</li>")
                     idx += 1
                 return f"<{tag}>{''.join(items)}</{tag}>", idx
 
@@ -258,7 +257,7 @@ def md_to_html(md: str, bv: str | None = None) -> tuple[str, list[tuple[int, str
                 break
             p_lines.append(nxt)
             i += 1
-        out.append(f"<p>{inline_md(' '.join(p_lines), bv)}</p>")
+        out.append(f"<p>{inline_md(' '.join(p_lines), bv, img_prefix)}</p>")
 
     return "\n".join(out), toc, title
 
@@ -597,8 +596,7 @@ FOOTER_HTML = (
 
 
 def build(out_dir: pathlib.Path, site_mode: bool = False) -> None:
-    global IMG_PREFIX
-    IMG_PREFIX = "" if site_mode else "../"
+    img_prefix = "" if site_mode else "../"
     if site_mode and out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -639,7 +637,7 @@ def build(out_dir: pathlib.Path, site_mode: bool = False) -> None:
         bv = bm.group(0) if bm else None
         num_m = re.match(r"^(\d+)_", md_path.stem)
         num = num_m.group(1) if num_m else "词"
-        body_html, toc, title = md_to_html(raw, bv)
+        body_html, toc, title = md_to_html(raw, bv, img_prefix=img_prefix)
         if is_glossary:
             body_html = inject_glossary_anchors(body_html)
         else:
