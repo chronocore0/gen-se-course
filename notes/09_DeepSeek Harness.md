@@ -134,7 +134,7 @@
 - **现场展示 Trajectory 视图**：课堂切换展示了 `dsh` 的聊天界面与 **Trajectory** 视图——它们其实是同一份 Session 事件历史的两种投影，前者给人看，后者给开发者调试工具调用的 payload 与返回值。
 - **非侵入式扩展案例**：内测版最早是“白板一块”，开发者群第一天就做了一个 token 消耗与 cache hit（缓存命中）统计插件——它只需旁听总线上的推理事件、更新自己内部状态并挂到 UI slot 上，完全不干扰其他模块。
 
-![Slide 25 · 插件挂在“总线”上](assets/09_DeepSeek%20Harness/slide_25.png)
+![Slide 22 · Session: 从事实到投影](assets/09_DeepSeek%20Harness/slide_22.png)
 
 ### 4.3 五组关键协作 API [00:49:34–00:53:23](https://www.bilibili.com/video/BV144nc6KEA4/?t=2974)
 
@@ -153,7 +153,7 @@ flowchart LR
 4. **持续贡献动态上下文**：`ctx.systemPrompt.context({ ..., text: () => describeCurrentState() })` 每次动态读取最新状态。
 5. **介入待执行决策（Hook）**：`ctx.on('agent/pre-step', async (payload, next) => ...)` 可以在步骤执行前改写或丢弃内容（例如每轮注入时区信息）。老师特别提醒要分清时间方向：`session/event` 面向已经发生的事实，`agent/pre-step` 面向尚未执行的决策。
 
-![Slide 22 · Session: 从事实到投影](assets/09_DeepSeek%20Harness/slide_22.png)
+![Slide 25 · 插件挂在“总线”上](assets/09_DeepSeek%20Harness/slide_25.png)
 
 ---
 
