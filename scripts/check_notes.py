@@ -69,24 +69,37 @@ def strip_code_blocks(text: str) -> str:
     return text
 
 
-def main() -> int:
+def validate_notes(
+    notes_dir: pathlib.Path = NOTES_DIR,
+    root_dir: pathlib.Path | None = None,
+) -> tuple[list[str], list[str], int, int]:
+    """Validate notes/*.md and notes/assets/ against SKILL.md rules."""
     errors: list[str] = []
     warnings: list[str] = []
+    base_root = root_dir if root_dir is not None else notes_dir.parent
+    assets_dir = notes_dir / "assets"
 
-    if not NOTES_DIR.exists():
-        print(f"ERROR: notes directory not found: {NOTES_DIR}")
-        return 1
+    if not notes_dir.exists():
+        return [f"notes directory not found: {notes_dir}"], [], 0, 0
 
-    md_files = sorted(NOTES_DIR.glob("*.md"))
+    md_files = sorted(notes_dir.glob("*.md"))
     if not md_files:
-        print("ERROR: no markdown files found under notes/")
-        return 1
+        return [f"no markdown files found under {notes_dir}"], [], 0, 0
+
+    raw_by_file: dict[pathlib.Path, str] = {}
+    heading_ids_by_file: dict[pathlib.Path, set[str]] = {}
+    for md_path in md_files:
+        raw = md_path.read_text(encoding="utf-8")
+        resolved = md_path.resolve()
+        raw_by_file[resolved] = raw
+        heading_ids_by_file[resolved] = extract_heading_ids(raw)
 
     referenced_assets: set[pathlib.Path] = set()
 
     for md_path in md_files:
-        rel_md = md_path.relative_to(ROOT).as_posix()
-        raw = md_path.read_text(encoding="utf-8")
+        resolved_md = md_path.resolve()
+        rel_md = md_path.relative_to(base_root).as_posix()
+        raw = raw_by_file[resolved_md]
         lines = raw.splitlines()
         is_glossary = md_path.stem == "glossary"
 
@@ -104,7 +117,7 @@ def main() -> int:
                     errors.append(f"{rel_md}:{lineno}: unencoded space in image URL: {src}")
                 if src.startswith(("http://", "https://")):
                     continue
-                img_path = (NOTES_DIR / urllib.parse.unquote(src)).resolve()
+                img_path = (notes_dir / urllib.parse.unquote(src)).resolve()
                 if not img_path.exists():
                     errors.append(f"{rel_md}:{lineno}: missing image: {src}")
                 elif img_path.stat().st_size == 0:
@@ -112,9 +125,9 @@ def main() -> int:
                 else:
                     referenced_assets.add(img_path)
 
-        # 2b. Check markdown links for unencoded spaces & dead self-anchors
+        # 2b. Check markdown links for unencoded spaces, dead self-anchors, and cross-file .md links
         prose = strip_code_blocks(raw)
-        heading_ids = extract_heading_ids(raw)
+        heading_ids = heading_ids_by_file[resolved_md]
         for match in MD_LINK_RE.finditer(prose):
             label, url = match.group(1), match.group(2).strip()
             if " " in url and not (url.startswith("<") and url.endswith(">")):
@@ -123,6 +136,21 @@ def main() -> int:
                 target_id = build_book.slugify(urllib.parse.unquote(url[1:]))
                 if target_id not in heading_ids:
                     errors.append(f"{rel_md}: dead internal anchor '{url}' (resolved id '{target_id}')")
+            elif not url.startswith(("http://", "https://", "mailto:")):
+                target_part, has_frag, frag = url.partition("#")
+                if target_part.endswith(".md"):
+                    target_path = (md_path.parent / urllib.parse.unquote(target_part)).resolve()
+                    if not target_path.exists():
+                        errors.append(f"{rel_md}: missing linked markdown file '{url}'")
+                    elif has_frag and frag:
+                        target_ids = heading_ids_by_file.get(target_path)
+                        if target_ids is None:
+                            target_ids = extract_heading_ids(target_path.read_text(encoding="utf-8"))
+                        target_id = build_book.slugify(urllib.parse.unquote(frag))
+                        if target_id not in target_ids:
+                            errors.append(
+                                f"{rel_md}: dead cross-file anchor '{url}' (resolved id '{target_id}')"
+                            )
 
         # 3. Timestamp links check (skip glossary)
         if not is_glossary:
@@ -153,17 +181,12 @@ def main() -> int:
                 snippet = no_links[max(0, match.start() - 12) : match.end() + 12].replace("\n", " ")
                 warnings.append(f"{rel_md}: unlinked timestamp '{match.group(0)}' near '{snippet.strip()}'")
 
-        # 4. Asset folder naming check for lectures
+        # 4. Asset folder naming check for all lectures
         lec_m = re.match(r"^(\d+)_(.+)$", md_path.stem)
         if lec_m:
-            lec_num = int(lec_m.group(1))
-            expected_dir = ASSETS_DIR / md_path.stem
+            expected_dir = assets_dir / md_path.stem
             if not expected_dir.exists():
-                msg = f"{rel_md}: expected asset dir notes/assets/{md_path.stem}/ not found"
-                if lec_num >= 4:
-                    errors.append(msg)
-                else:
-                    warnings.append(f"{msg} (legacy naming allowed for lectures 01-03)")
+                errors.append(f"{rel_md}: expected asset dir notes/assets/{md_path.stem}/ not found")
 
             # 4b. Header template consistency check across all lectures
             norm = raw.replace("\r\n", "\n")
@@ -174,16 +197,22 @@ def main() -> int:
             if not re.search(r"(?m)^---\n\n## 章节导航\s*$", norm):
                 errors.append(f"{rel_md}: header must include '---' separator before '## 章节导航'")
 
-    # 5. Orphaned PNGs check under notes/assets/
-    if ASSETS_DIR.exists():
-        for img_file in sorted(ASSETS_DIR.rglob("*")):
+    # 5. Orphaned images check under notes/assets/
+    if assets_dir.exists():
+        for img_file in sorted(assets_dir.rglob("*")):
             if img_file.is_file() and img_file.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp"}:
                 if img_file.resolve() not in referenced_assets:
-                    rel_img = img_file.relative_to(ROOT).as_posix()
+                    rel_img = img_file.relative_to(base_root).as_posix()
                     errors.append(f"Orphaned asset (not referenced by any notes/*.md): {rel_img}")
 
+    return errors, warnings, len(md_files), len(referenced_assets)
+
+
+def main() -> int:
+    errors, warnings, md_count, asset_count = validate_notes(NOTES_DIR, ROOT)
+
     # Report
-    print(f"Checked {len(md_files)} markdown file(s), {len(referenced_assets)} referenced image(s).")
+    print(f"Checked {md_count} markdown file(s), {asset_count} referenced image(s).")
     if warnings:
         print(f"\nWarnings ({len(warnings)}):")
         for w in warnings:

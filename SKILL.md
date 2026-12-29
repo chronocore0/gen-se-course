@@ -45,7 +45,7 @@ description: 将课程视频字幕、官方幻灯片与官方讲义整理为可�
 
 ## 6. 发布前验收清单
 
-- [ ] `python scripts/check_notes.py` 零错误（自动检查图片引用、闲置 PNG、本地路径与 `raw/` 残留、`<details>` 标签、时间戳链接格式、第 4 讲起命名一致性）；
+- [ ] `python scripts/check_notes.py` 零错误（自动检查图片引用、闲置 PNG、本地路径与 `raw/` 残留、`<details>` 标签、跨文件链接与锚点、时间戳链接格式、全讲次命名一致性）；
 - [ ] 人工核验：无第三方对比项目残留、正文严格忠于课堂实录、附录自包含且与正文彻底隔离；
 - [ ] 若改动 `scripts/build_book.py`，`python scripts/test_build.py -v` 全部通过；
 - [ ] `python scripts/build_book.py` 构建成功，首页与本讲预览排版正常。

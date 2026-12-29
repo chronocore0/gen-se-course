@@ -12,6 +12,7 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import build_book
+import check_notes
 
 
 class BuildBookTests(unittest.TestCase):
@@ -173,6 +174,64 @@ class BuildBookTests(unittest.TestCase):
                         glossary_ids,
                         f"Dead glossary anchor #{anchor} in {html_file.name}",
                     )
+
+    def test_site_mode_copies_assets_and_uses_root_relative_image_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            site_dir = pathlib.Path(tmp) / "_site"
+            build_book.build(site_dir, site_mode=True)
+
+            self.assertTrue((site_dir / "index.html").exists())
+            self.assertTrue((site_dir / "assets").is_dir())
+            first_lecture = next(site_dir.glob("01_*.html")).read_text(encoding="utf-8")
+            self.assertIn('src="assets/01_', first_lecture)
+            self.assertNotIn('src="../assets/', first_lecture)
+            self.assertIn("mermaid@11.16.1/dist/mermaid.esm.min.mjs", first_lecture)
+
+    def test_check_notes_accepts_valid_and_rejects_violations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            notes = root / "notes"
+            slide_dir = notes / "assets" / "01_测试讲"
+            slide_dir.mkdir(parents=True)
+            (slide_dir / "slide_01.png").write_bytes(b"\x89PNG\r\n\x1a\nfake")
+
+            valid_md = (
+                "# 第 1 讲：测试讲（结构化精读）\n\n"
+                "> **本讲概述**\n"
+                "> 这是一段合法的本讲概述。\n\n"
+                "- **资料来源**：\n"
+                "  - 官方主页：[课程主页](https://jyywiki.cn/GSE/2026/)\n\n"
+                "---\n\n"
+                "## 章节导航\n\n"
+                "- [一、开场](#一开场)\n\n"
+                "## 一、开场 [00:01:00–00:02:00](https://www.bilibili.com/video/BV1test12345/?t=60)\n\n"
+                "参考 [术语表](glossary.md#核心概念)。\n\n"
+                "![第 1 页](assets/01_测试讲/slide_01.png)\n"
+            )
+            glossary_md = "# 课程术语表\n\n## 核心概念\n\n- **Agent**：智能体。（[第 1 讲](01_测试讲.md#一开场)）\n"
+            (notes / "01_测试讲.md").write_text(valid_md, encoding="utf-8")
+            (notes / "glossary.md").write_text(glossary_md, encoding="utf-8")
+
+            errors, warnings, md_count, asset_count = check_notes.validate_notes(notes, root)
+            self.assertEqual(errors, [], f"Expected valid fixture to pass, got: {errors}")
+            self.assertEqual(warnings, [])
+            self.assertEqual(md_count, 2)
+            self.assertEqual(asset_count, 1)
+
+            # Inject violations: private raw/ path, dead cross-file link, dead cross-file anchor, orphaned PNG
+            (slide_dir / "unused.png").write_bytes(b"\x89PNG\r\n\x1a\nunused")
+            bad_md = (
+                valid_md
+                + "\n参考 raw/01_测试讲/raw.txt 与 [缺失章节](99_不存在.md) 和 [坏锚点](glossary.md#不存在节)。\n"
+            )
+            (notes / "01_测试讲.md").write_text(bad_md, encoding="utf-8")
+
+            bad_errors, _, _, _ = check_notes.validate_notes(notes, root)
+            joined = "\n".join(bad_errors)
+            self.assertIn("Private raw/ reference", joined)
+            self.assertIn("missing linked markdown file '99_不存在.md'", joined)
+            self.assertIn("dead cross-file anchor 'glossary.md#不存在节'", joined)
+            self.assertIn("Orphaned asset", joined)
 
 
 if __name__ == "__main__":
