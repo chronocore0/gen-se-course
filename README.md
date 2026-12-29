@@ -20,7 +20,7 @@
 [![章节阅读页预览](docs/preview-reader.jpg)](https://chronocore0.github.io/gen-se-course/01_%E6%AC%A2%E8%BF%8E%E6%9D%A5%E5%88%B0%E6%9C%AA%E6%9D%A5.html)
 
 <details>
-<summary>展开查看：课程术语表预览（全课 131 条高频术语速查）</summary>
+<summary>展开查看：课程术语表预览（全课高频术语速查）</summary>
 
 [![课程术语表预览](docs/preview-glossary.jpg)](https://chronocore0.github.io/gen-se-course/glossary.html)
 
