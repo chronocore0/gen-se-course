@@ -1,7 +1,12 @@
 # 第 9 讲：DeepSeek Harness（结构化精读）
 
 > **本讲概述**
-> 本讲以 **DeepSeek Harness（`dsh`）** 为具体案例，追问一个从零做 Agent 产品时绕不开的软件工程问题：一个仅 150 行的 mini-agent 循环，如何扛住不断膨胀甚至突然颠覆的需求？课程从多 Agent 协同下的版本锁与仙林校区 3D 建模出发，用高铁断网、WorkBuddy 需求清单与 Grok Bot 走红说明需求变化如何击穿“假设稳定”的旧架构；随后回到“架构是受限与自由的平衡”这一根本取舍（对比 OS 进程、高级语言、LAMP、Event Sourcing 与 2004 年 MapReduce），拆解 `dsh` 的核心设计：**Everything Is a Plugin**（底层 Cordis 管生命周期）、以 `Session = list[Event]` 为单一事实源的世界模型（Event Bus + 投影 + `followup`/`inject`/`steer` + `agent/pre-step` Hook）。后半讲现场演示 `dsh-better-sidebar` 与热插拔的 **Creator Mode**，剖析插件组合带来的语义冲突代价（如十个半数压缩插件串联只剩 $1/1024$），并在尾声展示两个更有野心的方向：**大型 App 的 AI 增强**（Excalidraw 锁定/序列化/提交桥接）与 **GenUI**（成语接龙、五子棋双向 HTML+JS 卡片），最后核查两类插件源码的低入侵性并展望 Agent OS 与个人数据库生态。
+> 本讲以 **DeepSeek Harness（`dsh`）** 为剖析样本，追问一个 150 行的 mini-agent 循环如何扛住需求膨胀甚至范式突变，并拆解微内核插件架构的优雅设计、组合代价与未来交互形态。
+>
+> - **真实世界如何击穿玩具循环**：断网引发的状态未知、不断拉长的需求清单，以及类似 Grok Bot 的交互范式突变，都会迅速摧毁把模块边界写死的传统架构。
+> - **受限与自由的光谱平衡**：从 OS 进程、LAMP 到 MapReduce，任何架构都在自由度与约束间做取舍（没有免费午餐）；当旧假设失效时，曾经优雅的抽象就会变成演进阻力。
+> - **Everything Is a Plugin 与世界模型**：`dsh` 借 Cordis 管理插件生命周期与隔离，以 `Session = list[Event]` 为单一事实源，通过类型化 Event Bus、多种 Projection 与区分时间方向的 Hook（已发生事实 vs 待执行决策）立住协作规矩。
+> - **热插拔生态、组合代价与新方向**：Creator Mode 允许运行时按需装插件，但总线只管类型不管语义（多插件叠加仍会冲突或漏抽象）；借这套极薄内核，既可非侵入桥接大型 App，也能用 GenUI 跑通双向动态界面。
 
 - **资料来源**：
   - **课程主页**：[生成式软件工程（2026 秋季学期）](https://jyywiki.cn/GSE/2026/)
