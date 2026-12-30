@@ -40,6 +40,12 @@ def inline_md(text: str, bv: str | None = None, img_prefix: str = "../") -> str:
         return stash(f"<code>{html.escape(val)}</code>")
 
     text = re.sub(r"`([^`]+)`", code_repl, text)
+    # Display math $$...$$ (must run before single-$ inline math)
+    text = re.sub(
+        r"(?<!\\)\$\$(.+?)(?<!\\)\$\$",
+        lambda m: stash(f'<span class="math-display">$${html.escape(m.group(1))}$$</span>'),
+        text,
+    )
     # Inline math $...$ (ignore escaped \$ and spans containing CJK text like price ranges)
     text = re.sub(
         r"(?<!\\)\$([^$\n\u4e00-\u9fff]+?)(?<!\\)\$",
@@ -558,9 +564,11 @@ def inject_glossary_tooltips(body_html: str, glossary: list[tuple[str, str]]) ->
         protected.append(_annotate_inline_code(m.group(0), glossary_map))
         return f"\x00G{len(protected)-1}\x00"
 
-    # Protect <pre> and non-text blocks first (so <code> inside <pre> is untouched)
+    # Protect <pre>, math spans, and non-text blocks first (so <code> inside <pre> is untouched)
     skip_blocks = re.compile(
-        r'(<div\s+class="mermaid-wrap"[^>]*>.*?</div>|<(pre|a|h1|h2|h3|h4|figure)\b[^>]*>.*?</\2>)',
+        r'(<div\s+class="mermaid-wrap"[^>]*>.*?</div>'
+        r'|<span\s+class="math-(?:inline|display)"[^>]*>.*?</span>'
+        r'|<(pre|a|h1|h2|h3|h4|figure)\b[^>]*>.*?</\2>)',
         re.S | re.I,
     )
     work = skip_blocks.sub(stash, body_html)

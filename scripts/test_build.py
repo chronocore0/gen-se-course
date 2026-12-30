@@ -168,6 +168,21 @@ class BuildBookTests(unittest.TestCase):
                     r'data-tip="[^"]*<span',
                     f"Nested HTML tag found inside data-tip in {html_file.name}",
                 )
+                self.assertNotIn(
+                    '$<span class="math-inline">',
+                    content,
+                    f"Split $$ display math found in {html_file.name}",
+                )
+                for math_span in re.findall(
+                    r'<span class="math-(?:inline|display)">(.*?)</span>',
+                    content,
+                    re.S,
+                ):
+                    self.assertNotIn(
+                        "<",
+                        math_span,
+                        f"Nested HTML tag found inside math span in {html_file.name}: {math_span[:120]}",
+                    )
                 for anchor in re.findall(r'data-href="glossary\.html#(term-[^"]+)"', content):
                     self.assertIn(
                         anchor,
@@ -327,6 +342,28 @@ class BuildBookTests(unittest.TestCase):
         )
         self.assertEqual(long_errs, [])
         self.assertTrue(any("> 550" in w for w in long_warns), long_warns)
+
+    def test_math_spans_preserve_display_delimiters_and_skip_glossary_tooltips(self) -> None:
+        md = (
+            "条件概率 $\\Pr[\\text{token}\\mid\\text{context}]$。\n\n"
+            "$$\\text{program} \\sim P(\\cdot \\mid \\text{intent, context, conventions})$$\n"
+        )
+        html_out, _, _ = build_book.md_to_html(md)
+        glossary = [
+            ("Context", "上下文。"),
+            ("Intent", "意图。"),
+        ]
+        annotated = build_book.inject_glossary_tooltips(html_out, glossary)
+        self.assertIn(
+            '<span class="math-inline">$\\Pr[\\text{token}\\mid\\text{context}]$</span>',
+            annotated,
+        )
+        self.assertIn(
+            '<span class="math-display">$$\\text{program} \\sim P(\\cdot \\mid \\text{intent, context, conventions})$$</span>',
+            annotated,
+        )
+        self.assertNotIn('$<span class="math-inline">', annotated)
+        self.assertNotIn('class="glossary-term"', annotated)
 
 
 if __name__ == "__main__":
