@@ -190,8 +190,32 @@ def validate_notes(
 
             # 4b. Header template consistency check across all lectures
             norm = raw.replace("\r\n", "\n")
-            if not re.search(r"(?m)^> \*\*本讲概述\*\*\n> \S", norm):
-                errors.append(f"{rel_md}: header overview must use two-line '> **本讲概述**\\n> ...' format")
+            ov_m = re.search(r"(?m)^> \*\*本讲概述\*\*\n((?:>.*(?:\n|$))+)", norm)
+            if not ov_m or not re.match(r"^> (?![-*]\s|\d+\.\s)\S", ov_m.group(1)):
+                errors.append(
+                    f"{rel_md}: header overview must start with '> **本讲概述**\\n> <summary line>' (non-list line)"
+                )
+            else:
+                ov_block = ov_m.group(1)
+                if re.search(r"(?m)^>\s*\d+\.\s", ov_block):
+                    errors.append(
+                        f"{rel_md}: header overview must not use numbered lists (use '> - ' bullets instead)"
+                    )
+                if re.search(r"(?m)^>\s{2,}[-*]\s", ov_block):
+                    errors.append(
+                        f"{rel_md}: header overview must use flat '> - ' bullets (no nested lists)"
+                    )
+                if re.search(r"(?m)^>\s*[-*]\s+", ov_block):
+                    if not re.search(r"(?m)^>\s*\n>\s*[-*]\s+", ov_block):
+                        errors.append(
+                            f"{rel_md}: header overview must separate summary and '> - ' list with an empty '>' line"
+                        )
+                    ov_plain = re.sub(r"[`*]", "", re.sub(r"(?m)^>\s?", "", ov_block))
+                    ov_net_len = len(re.sub(r"\s+", "", ov_plain))
+                    if ov_net_len > 550:
+                        warnings.append(
+                            f"{rel_md}: bullet-list overview is {ov_net_len} chars (> 550); consider tightening"
+                        )
             if not re.search(r"(?m)^- \*\*资料来源\*\*：\s*$", norm):
                 errors.append(f"{rel_md}: header must include '- **资料来源**：' (with Chinese colon)")
             if not re.search(r"(?m)^---\n\n## 章节导航\s*$", norm):

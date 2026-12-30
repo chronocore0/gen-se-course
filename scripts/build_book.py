@@ -169,17 +169,40 @@ def md_to_html(md: str, bv: str | None = None, img_prefix: str = "../") -> tuple
             i += 1
             continue
 
-        # Blockquote (group consecutive > lines)
+        # Blockquote (group consecutive > lines, supporting inline bullet lists)
         if stripped.startswith(">"):
             q_lines: list[str] = []
             while i < n and lines[i].strip().startswith(">"):
                 q_lines.append(re.sub(r"^>\s?", "", lines[i].strip()))
                 i += 1
-            inner_html = []
+            inner_html: list[str] = []
+            li_buf: list[str] = []
+
+            def flush_q_list() -> None:
+                if li_buf:
+                    inner_html.append(
+                        "<ul>"
+                        + "".join(f"<li>{inline_md(item, bv, img_prefix)}</li>" for item in li_buf)
+                        + "</ul>"
+                    )
+                    li_buf.clear()
+
             for ql in q_lines:
-                if ql.strip():
-                    inner_html.append(f"<p>{inline_md(ql.strip(), bv, img_prefix)}</p>")
-            is_overview = any(k in "".join(q_lines) for k in ("本讲概述", "5 行速览"))
+                s = ql.strip()
+                if not s:
+                    flush_q_list()
+                    continue
+                lm = re.match(r"^[-*]\s+(.*)$", s)
+                if lm:
+                    li_buf.append(lm.group(1).strip())
+                elif li_buf and ql[:1].isspace():
+                    li_buf[-1] += " " + s
+                else:
+                    flush_q_list()
+                    inner_html.append(f"<p>{inline_md(s, bv, img_prefix)}</p>")
+            flush_q_list()
+            first_non_empty = next((ql.strip() for ql in q_lines if ql.strip()), "")
+            is_overview = any(k in first_non_empty for k in ("本讲概述", "5 行速览"))
             cls = "callout overview" if is_overview else "callout"
             out.append(f'<blockquote class="{cls}">{"".join(inner_html)}</blockquote>')
             continue
@@ -364,6 +387,7 @@ def plain_text_from_md(text: str) -> str:
     text = re.sub(r"!\[[^\]]*\]\([^)]+\)", " ", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
     text = re.sub(r"`([^`]+)`", r"\1", text)
+    text = re.sub(r"(?m)^\s*(?:>\s*)*(?:[-*]|\d+\.)\s+", "", text)
     text = re.sub(r"[*_~>#|]", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text

@@ -233,6 +233,91 @@ class BuildBookTests(unittest.TestCase):
             self.assertIn("dead cross-file anchor 'glossary.md#不存在节'", joined)
             self.assertIn("Orphaned asset", joined)
 
+    def test_blockquote_renders_nested_unordered_list(self) -> None:
+        md = (
+            "> **本讲概述**\n"
+            "> 总体描述段落。\n"
+            ">\n"
+            "> - **做法一**：说明原因，\n"
+            ">   折行续写应留在同一条内。\n"
+            "> - **做法二**：说明原因。\n"
+        )
+        html_out, _, _ = build_book.md_to_html(md)
+        self.assertIn('<blockquote class="callout overview">', html_out)
+        self.assertIn("<p><strong>本讲概述</strong></p><p>总体描述段落。</p>", html_out)
+        self.assertIn(
+            "<ul><li><strong>做法一</strong>：说明原因， 折行续写应留在同一条内。</li>"
+            "<li><strong>做法二</strong>：说明原因。</li></ul>",
+            html_out,
+        )
+        self.assertNotIn("<p>- ", html_out)
+
+        # Plain-text search snippets must strip blockquote list markers
+        snippet = build_book.plain_text_from_md(md)
+        self.assertNotIn(" - ", snippet)
+        self.assertIn("做法一", snippet)
+
+        # Mentioning 本讲概述 on a later line must not trigger overview styling
+        normal_q = "> 课堂笔记。\n> 详见上文“本讲概述”。\n"
+        normal_html, _, _ = build_book.md_to_html(normal_q)
+        self.assertIn('<blockquote class="callout">', normal_html)
+        self.assertNotIn('callout overview', normal_html)
+
+    def test_check_notes_validates_multiline_overview_rules(self) -> None:
+        def run_with_overview(overview_block: str) -> tuple[list[str], list[str]]:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp)
+                notes = root / "notes"
+                slide_dir = notes / "assets" / "01_测试讲"
+                slide_dir.mkdir(parents=True)
+                md = (
+                    "# 第 1 讲：测试讲（结构化精读）\n\n"
+                    f"{overview_block}\n\n"
+                    "- **资料来源**：\n"
+                    "  - 官方主页：[课程主页](https://jyywiki.cn/GSE/2026/)\n\n"
+                    "---\n\n"
+                    "## 章节导航\n\n"
+                    "- [一、开场](#一开场)\n\n"
+                    "## 一、开场 [00:01:00–00:02:00](https://www.bilibili.com/video/BV1test12345/?t=60)\n"
+                )
+                (notes / "01_测试讲.md").write_text(md, encoding="utf-8")
+                errors, warnings, _, _ = check_notes.validate_notes(notes, root)
+                return errors, warnings
+
+        # Valid bullet-list overview passes cleanly
+        ok_errors, ok_warnings = run_with_overview(
+            "> **本讲概述**\n"
+            "> 一句话主线总述。\n"
+            ">\n"
+            "> - **要点一**：简要说明。\n"
+            "> - **要点二**：简要说明。"
+        )
+        self.assertEqual(ok_errors, [])
+        self.assertEqual(ok_warnings, [])
+
+        # Skipping summary line (starting directly with '> - ') fails
+        errs, _ = run_with_overview("> **本讲概述**\n> - **要点一**：漏了总述。")
+        self.assertTrue(any("non-list line" in e for e in errs), errs)
+
+        # Numbered list inside overview fails
+        errs, _ = run_with_overview("> **本讲概述**\n> 一句话总述。\n>\n> 1. 编号要点。")
+        self.assertTrue(any("numbered lists" in e for e in errs), errs)
+
+        # Missing empty '>' separator before bullets fails
+        errs, _ = run_with_overview("> **本讲概述**\n> 一句话总述。\n> - **要点一**：紧贴总述。")
+        self.assertTrue(any("empty '>' line" in e for e in errs), errs)
+
+        # Nested bullet inside overview fails
+        errs, _ = run_with_overview("> **本讲概述**\n> 一句话总述。\n>\n> - **要点一**：说明。\n>   - 子要点。")
+        self.assertTrue(any("flat '> - ' bullets" in e for e in errs), errs)
+
+        # Overly long bullet-list overview triggers warning (not error)
+        long_errs, long_warns = run_with_overview(
+            "> **本讲概述**\n> 一句话总述。\n>\n> - **要点**：" + ("这是一段过长的概述文字" * 60)
+        )
+        self.assertEqual(long_errs, [])
+        self.assertTrue(any("> 550" in w for w in long_warns), long_warns)
+
 
 if __name__ == "__main__":
     unittest.main()

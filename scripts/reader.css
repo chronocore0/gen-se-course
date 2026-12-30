@@ -210,6 +210,9 @@ blockquote.callout {
 }
 blockquote.overview p:first-child { font-weight: 700; color: var(--accent); margin-bottom: 8px; }
 blockquote.callout p { margin: 5px 0; }
+blockquote.callout ul { margin: 8px 0 4px; padding-left: 20px; }
+blockquote.callout li { margin: 5px 0; }
+blockquote.callout code { background: var(--surface); border: 1px solid var(--border); }
 .table-wrap { overflow-x: auto; margin: 16px 0; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { border: 1px solid var(--border); padding: 9px 12px; text-align: left; vertical-align: top; }
