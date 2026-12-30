@@ -205,11 +205,20 @@ def validate_notes(
                     errors.append(
                         f"{rel_md}: header overview must use flat '> - ' bullets (no nested lists)"
                     )
-                if re.search(r"(?m)^>\s*[-*]\s+", ov_block):
+                if not re.search(r"(?m)^>\s*[-*]\s+", ov_block):
+                    errors.append(
+                        f"{rel_md}: header overview must include '> - **锚点**：...' bullet points after an empty '>' line"
+                    )
+                else:
                     if not re.search(r"(?m)^>\s*\n>\s*[-*]\s+", ov_block):
                         errors.append(
                             f"{rel_md}: header overview must separate summary and '> - ' list with an empty '>' line"
                         )
+                    for b_line in re.findall(r"(?m)^>\s*[-*]\s+.*$", ov_block):
+                        if not re.match(r"^>\s*[-*]\s+\*\*[^*]+\*\*[：:]", b_line):
+                            errors.append(
+                                f"{rel_md}: header overview bullet must start with bold anchor '> - **锚点**：...': {b_line[:60]}"
+                            )
                     ov_plain = re.sub(r"[`*]", "", re.sub(r"(?m)^>\s?", "", ov_block))
                     ov_net_len = len(re.sub(r"\s+", "", ov_plain))
                     if ov_net_len > 550:

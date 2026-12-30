@@ -198,7 +198,9 @@ class BuildBookTests(unittest.TestCase):
             valid_md = (
                 "# 第 1 讲：测试讲（结构化精读）\n\n"
                 "> **本讲概述**\n"
-                "> 这是一段合法的本讲概述。\n\n"
+                "> 这是一段合法的本讲概述总述。\n"
+                ">\n"
+                "> - **核心要点**：简要说明本讲主线。\n\n"
                 "- **资料来源**：\n"
                 "  - 官方主页：[课程主页](https://jyywiki.cn/GSE/2026/)\n\n"
                 "---\n\n"
@@ -310,6 +312,14 @@ class BuildBookTests(unittest.TestCase):
         # Nested bullet inside overview fails
         errs, _ = run_with_overview("> **本讲概述**\n> 一句话总述。\n>\n> - **要点一**：说明。\n>   - 子要点。")
         self.assertTrue(any("flat '> - ' bullets" in e for e in errs), errs)
+
+        # Single-paragraph overview without bullet points fails in Phase 2
+        errs, _ = run_with_overview("> **本讲概述**\n> 只有一段总述没有圆点列表。")
+        self.assertTrue(any("must include '> - **锚点**：...'" in e for e in errs), errs)
+
+        # Bullet missing bold anchor prefix fails
+        errs, _ = run_with_overview("> **本讲概述**\n> 一句话总述。\n>\n> - 缺少加粗锚点的要点。")
+        self.assertTrue(any("bold anchor" in e for e in errs), errs)
 
         # Overly long bullet-list overview triggers warning (not error)
         long_errs, long_warns = run_with_overview(
